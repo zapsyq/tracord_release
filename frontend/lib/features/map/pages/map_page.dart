@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/utils/city.dart';
 import '../models/city_data.dart';
 import '../../agent/pages/agent_chat_page.dart';
+import '../../agent/providers/agent_chat_provider.dart';
 import '../../agent/services/agent_service.dart';
 import '../../trips/pages/trip_list_page.dart';
 import '../../plans/pages/plan_page.dart';
@@ -26,6 +27,8 @@ class MapPage extends StatefulWidget {
 class _MapPageState extends State<MapPage> {
   List<CityData>? _cities;
   CityService? _cityService;
+  //聊天会话由地图页持有: 关掉聊天页后请求和回复继续跑, 重新进入能接着看
+  AgentChatProvider? _chatProvider;
   String? _tileKey;
   final Set<String> _litCodes = {};
   bool _loadFailed = false;
@@ -41,8 +44,17 @@ class _MapPageState extends State<MapPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.authDio != null) _cityService = CityService(widget.authDio!);
+    if (widget.authDio != null) {
+      _cityService = CityService(widget.authDio!);
+      _chatProvider = AgentChatProvider(AgentService(widget.authDio!));
+    }
     _load();
+  }
+
+  @override
+  void dispose() {
+    _chatProvider?.dispose();
+    super.dispose();
   }
 
   @override
@@ -286,9 +298,9 @@ class _MapPageState extends State<MapPage> {
           right: 20,
           child: GestureDetector(
             onTap: () async {
-              if (widget.authDio != null) {
+              if (_chatProvider != null) {
                 await Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => AgentChatPage(service: AgentService(widget.authDio!)),
+                  builder: (_) => AgentChatPage(provider: _chatProvider!),
                 ));
                 _refreshLitList();
               }
