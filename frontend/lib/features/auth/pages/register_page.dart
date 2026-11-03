@@ -62,9 +62,9 @@ class _RegisterPageState extends State<RegisterPage> {
       );
     }
     if (cooldown > 0) {
-      return Text('${cooldown}s', style: const TextStyle(fontSize: 12));
+      return Text('${cooldown}s', style: const TextStyle(fontSize: 12, color: AppColors.white));
     }
-    return const Text('发送验证码', style: TextStyle(fontSize: 12));
+    return const Text('发送验证码', style: TextStyle(fontSize: 12, color: AppColors.white));
   }
 
   Future<void> _register() async {
@@ -113,21 +113,18 @@ class _RegisterPageState extends State<RegisterPage> {
                   Text('迹录 · Tracord',
                       style: Theme.of(context).textTheme.headlineLarge),
                   const SizedBox(height: 8),
-                  Text('创建您的账号',
-                      style: Theme.of(context).textTheme.titleMedium),
+                  const Text('创建您的账号',
+                      style: TextStyle(fontSize: 16, color: AppColors.greyText)),
                   const SizedBox(height: 32),
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: AppColors.greyLight,
+                      color: AppColors.white,
                       border: Border.all(color: AppColors.black, width: 2),
                       borderRadius: BorderRadius.circular(12),
+                      // 和应用内卡片一致: 柔和阴影, 不用硬黑偏移
                       boxShadow: const [
-                        BoxShadow(
-                          color: AppColors.black,
-                          offset: Offset(4, 4),
-                          blurRadius: 0,
-                        ),
+                        BoxShadow(color: Color(0x0A000000), offset: Offset(0, 2), blurRadius: 12),
                       ],
                     ),
                     child: Column(
@@ -167,20 +164,19 @@ class _RegisterPageState extends State<RegisterPage> {
                                   final sending = auth.isSendingCode;
                                   final cooldown = auth.cooldownSeconds;
                                   final disabled = sending || cooldown > 0;
-                                  return SizedBox(
-                                    height: 48,
-                                    child: OutlinedButton(
-                                      onPressed: disabled ? null : _sendCode,
-                                      style: OutlinedButton.styleFrom(
-                                        backgroundColor: AppColors.black,
-                                        foregroundColor: AppColors.white,
-                                        disabledBackgroundColor: AppColors.greyMedium,
-                                        disabledForegroundColor: AppColors.white,
-                                        side: const BorderSide(color: AppColors.black, width: 1.5),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  return GestureDetector(
+                                    onTap: disabled ? null : _sendCode,
+                                    child: Container(
+                                      height: 48,
+                                      alignment: Alignment.center,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      decoration: BoxDecoration(
+                                        color: disabled ? AppColors.greyMedium : AppColors.black,
+                                        border: Border.all(color: AppColors.black, width: 2),
+                                        borderRadius: BorderRadius.circular(8),
+                                        boxShadow: const [
+                                          BoxShadow(color: Color(0x0A000000), offset: Offset(0, 2), blurRadius: 12),
+                                        ],
                                       ),
                                       child: _buttonChild(sending, cooldown),
                                     ),
@@ -229,20 +225,18 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                         const SizedBox(height: 24),
                         Consumer<AuthProvider>(
-                          builder: (context, auth, _) => SizedBox(
-                            height: 48,
-                            child: ElevatedButton(
-                              onPressed: auth.isLoading ? null : _register,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.black,
-                                foregroundColor: AppColors.white,
-                                disabledBackgroundColor: AppColors.greyMedium,
-                                disabledForegroundColor: AppColors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  side: const BorderSide(color: AppColors.black, width: 2),
-                                ),
-                                elevation: 0,
+                          builder: (context, auth, _) => GestureDetector(
+                            onTap: auth.isLoading ? null : _register,
+                            child: Container(
+                              height: 48,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: auth.isLoading ? AppColors.greyMedium : AppColors.black,
+                                border: Border.all(color: AppColors.black, width: 2),
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: const [
+                                  BoxShadow(color: Color(0x0A000000), offset: Offset(0, 2), blurRadius: 12),
+                                ],
                               ),
                               child: auth.isLoading
                                   ? const SizedBox(
@@ -254,7 +248,8 @@ class _RegisterPageState extends State<RegisterPage> {
                                       ),
                                     )
                                   : const Text('注册',
-                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                                      style: TextStyle(
+                                          fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.white)),
                             ),
                           ),
                         ),

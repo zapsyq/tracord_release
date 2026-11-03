@@ -57,21 +57,19 @@ class _LoginPageState extends State<LoginPage> {
                   // Logo
                   Text('迹录 · Tracord', style: Theme.of(context).textTheme.headlineLarge),
                   const SizedBox(height: 8),
-                  Text('记录您的足迹', style: Theme.of(context).textTheme.titleMedium),
+                  const Text('记录您的足迹',
+                      style: TextStyle(fontSize: 16, color: AppColors.greyText)),
                   const SizedBox(height: 32),
                   // Login card
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: AppColors.greyLight,
+                      color: AppColors.white,
                       border: Border.all(color: AppColors.black, width: 2),
                       borderRadius: BorderRadius.circular(12),
+                      // 和应用内卡片一致: 柔和阴影, 不用硬黑偏移
                       boxShadow: const [
-                        BoxShadow(
-                          color: AppColors.black,
-                          offset: Offset(4, 4),
-                          blurRadius: 0,
-                        ),
+                        BoxShadow(color: Color(0x0A000000), offset: Offset(0, 2), blurRadius: 12),
                       ],
                     ),
                     child: Column(
@@ -134,13 +132,9 @@ class _LoginPageState extends State<LoginPage> {
                     decoration: BoxDecoration(
                       color: AppColors.white,
                       border: Border.all(color: AppColors.black, width: 2),
-                      borderRadius: BorderRadius.circular(22),
+                      borderRadius: BorderRadius.circular(12),
                       boxShadow: const [
-                        BoxShadow(
-                          color: AppColors.black,
-                          offset: Offset(3, 3),
-                          blurRadius: 0,
-                        ),
+                        BoxShadow(color: Color(0x0A000000), offset: Offset(0, 2), blurRadius: 12),
                       ],
                     ),
                     child: const Icon(Icons.email_outlined, size: 20),
@@ -163,31 +157,28 @@ class _LoginButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      child: ElevatedButton(
-        onPressed: isLoading ? null : onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.black,
-          foregroundColor: AppColors.white,
-          disabledBackgroundColor: AppColors.greyMedium,
-          disabledForegroundColor: AppColors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: const BorderSide(color: AppColors.black, width: 2),
-          ),
-          elevation: 0,
+    // 和应用内主按钮一致: 黑底 + 2px 黑边 + 12 圆角 + 柔和阴影
+    return GestureDetector(
+      onTap: isLoading ? null : onPressed,
+      child: Container(
+        height: 48,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isLoading ? AppColors.greyMedium : AppColors.black,
+          border: Border.all(color: AppColors.black, width: 2),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: const [
+            BoxShadow(color: Color(0x0A000000), offset: Offset(0, 2), blurRadius: 12),
+          ],
         ),
         child: isLoading
             ? const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.white,
-                ),
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.white),
               )
-            : const Text('登录', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            : const Text('登录',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.white)),
       ),
     );
   }
@@ -200,32 +191,22 @@ class _RegisterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
+    // 和应用内次要按钮一致: 白底 + 2px 黑边 + 12 圆角 + 柔和阴影
+    return GestureDetector(
+      onTap: onTap,
       child: Container(
+        height: 48,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
+          color: AppColors.white,
+          border: Border.all(color: AppColors.black, width: 2),
+          borderRadius: BorderRadius.circular(12),
           boxShadow: const [
-            BoxShadow(
-              color: AppColors.black,
-              offset: Offset(3, 3),
-              blurRadius: 0,
-            ),
+            BoxShadow(color: Color(0x0A000000), offset: Offset(0, 2), blurRadius: 12),
           ],
-          borderRadius: BorderRadius.circular(8),
         ),
-        child: OutlinedButton(
-          onPressed: onTap,
-          style: OutlinedButton.styleFrom(
-            backgroundColor: AppColors.greyLight,
-            foregroundColor: AppColors.black,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            side: const BorderSide(color: AppColors.black, width: 2),
-            elevation: 0,
-          ),
-          child: const Text('注册', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-        ),
+        child: const Text('注册',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.black)),
       ),
     );
   }

@@ -38,6 +38,23 @@ class _AuthTextFieldState extends State<AuthTextField> {
           style: const TextStyle(fontSize: 14, color: AppColors.black),
           decoration: InputDecoration(
             hintText: widget.hint,
+            // 和应用内表单保持一致: 8 圆角 + 1.5 灰边 + 浅灰底
+            filled: true,
+            fillColor: AppColors.greyLight,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.greyMedium, width: 1.5),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.greyMedium, width: 1.5),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.black, width: 1.5),
+            ),
+            hintStyle: const TextStyle(color: AppColors.greyMedium, fontSize: 14),
             suffixIcon: widget.isPassword
                 ? GestureDetector(
                     onTap: () => setState(() => _obscured = !_obscured),
