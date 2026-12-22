@@ -86,7 +86,14 @@ class _AgentChatPageState extends State<AgentChatPage> {
         child: Column(
           children: [
             _HeaderBar(onClearChat: _clearChat),
-            Expanded(child: _ChatList(messages: provider.messages, scrollCtrl: _scrollCtrl)),
+            Expanded(
+              child: _ChatList(
+                messages: provider.messages,
+                scrollCtrl: _scrollCtrl,
+                loading: provider.loading,
+                onRetry: provider.retry,
+              ),
+            ),
             _InputBar(loading: provider.loading, onSend: provider.send),
           ],
         ),
@@ -131,7 +138,14 @@ class _HeaderBar extends StatelessWidget {
 class _ChatList extends StatelessWidget {
   final List<ChatMsg> messages;
   final ScrollController scrollCtrl;
-  const _ChatList({required this.messages, required this.scrollCtrl});
+  final bool loading;
+  final Future<void> Function(ChatMsg msg) onRetry;
+  const _ChatList({
+    required this.messages,
+    required this.scrollCtrl,
+    required this.loading,
+    required this.onRetry,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -139,14 +153,20 @@ class _ChatList extends StatelessWidget {
       controller: scrollCtrl,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       itemCount: messages.length,
-      itemBuilder: (_, i) => _Bubble(msg: messages[i]),
+      itemBuilder: (_, i) {
+        final msg = messages[i];
+        // 只有最后一条、且当前没在等待时才显示"点击重试"
+        final canRetry = !loading && i == messages.length - 1 && msg.retryQuery != null;
+        return _Bubble(msg: msg, onRetry: canRetry ? () => onRetry(msg) : null);
+      },
     );
   }
 }
 
 class _Bubble extends StatelessWidget {
   final ChatMsg msg;
-  const _Bubble({required this.msg});
+  final VoidCallback? onRetry;
+  const _Bubble({required this.msg, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -173,12 +193,35 @@ class _Bubble extends StatelessWidget {
             bottomRight: msg.isUser ? const Radius.circular(4) : const Radius.circular(16),
           ),
         ),
-        child: Text(
-          msg.text.isEmpty ? '...' : msg.text,
-          style: TextStyle(
-            fontSize: 16,
-            color: msg.isUser ? AppColors.white : AppColors.black,
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              msg.text.isEmpty ? '...' : msg.text,
+              style: TextStyle(
+                fontSize: 16,
+                color: msg.isUser ? AppColors.white : AppColors.black,
+              ),
+            ),
+            if (onRetry != null)
+              GestureDetector(
+                onTap: onRetry,
+                behavior: HitTestBehavior.opaque,
+                child: const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    '点击重试',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.black,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

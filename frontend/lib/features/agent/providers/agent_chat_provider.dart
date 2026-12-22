@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/agent_service.dart';
@@ -9,20 +10,36 @@ class ChatMsg {
   final String text;
   final bool isUser;
   final Map<String, dynamic>? plan; // 行程卡片数据(来自⟦PLAN⟧JSON, 只有AI消息可能有)
+  final bool pending; // AI占位消息: 已发出请求, 等服务器回复
+  final String? retryQuery; // 失败消息保存原问题, 用于"点击重试"
 
-  const ChatMsg({required this.text, required this.isUser, this.plan});
+  const ChatMsg({
+    required this.text,
+    required this.isUser,
+    this.plan,
+    this.pending = false,
+    this.retryQuery,
+  });
 
-  Map<String, dynamic> toJson() =>
-      {'text': text, 'isUser': isUser, if (plan != null) 'plan': plan};
+  Map<String, dynamic> toJson() => {
+        'text': text,
+        'isUser': isUser,
+        if (plan != null) 'plan': plan,
+        if (pending) 'pending': true,
+        if (retryQuery != null) 'retryQuery': retryQuery,
+      };
   factory ChatMsg.fromJson(Map<String, dynamic> json) => ChatMsg(
         text: json['text'] as String,
         isUser: json['isUser'] as bool,
         plan: json['plan'] is Map<String, dynamic> ? json['plan'] as Map<String, dynamic> : null,
+        pending: json['pending'] == true,
+        retryQuery: json['retryQuery'] as String?,
       );
 }
 
 /// 智能体会话状态, 由地图页持有(不是聊天页):
-/// 返回地图页只是销毁界面, 请求和回复在后台继续跑完并落盘, 重新进入能接着看
+/// 返回地图页只是销毁界面, 请求和回复在后台继续跑完并落盘, 重新进入能接着看。
+/// 发消息后后端返回任务编号并落盘; 退桌面/杀后台/重开 App 都会凭编号接着取结果。
 class AgentChatProvider extends ChangeNotifier {
   final AgentService service;
   AgentChatProvider(this.service);
@@ -31,6 +48,17 @@ class AgentChatProvider extends ChangeNotifier {
   static const _storagePrefix = 'agent_chat_messages_';
   int _userId = 0;
   String get _storageKey => '$_storagePrefix$_userId';
+  String get _pendingKey => 'agent_chat_pending_$_userId';
+
+  static const _pollInterval = Duration(seconds: 1);
+  // 后端结果保留 30 分钟, 客户端轮询最长也等这么久
+  static const _maxWait = Duration(minutes: 30);
+
+  static const _networkErrorText = '连接不上服务器，请检查网络后再试';
+  static const _interruptedText = '上次回复中断了';
+  static const _expiredText = '这条回复已失效（可能服务重启过），请重试';
+  static const _timeoutText = '等太久没等到回复，请重试';
+  static const _serverErrorText = '生成回复时出了点问题，请重试';
 
   final messages = <ChatMsg>[];
   bool _loading = false;
@@ -39,6 +67,12 @@ class AgentChatProvider extends ChangeNotifier {
   bool get loaded => _loaded;
   bool _loadStarted = false;
   bool _disposed = false;
+
+  // 正在等待的一轮问答
+  String? _pendingId;
+  int _pendingStartedAt = 0;
+  // clear() 时递增, 让还在跑的旧请求/轮询作废
+  int _epoch = 0;
 
   Future<void> load() async {
     if (_loaded || _loadStarted) return;
@@ -54,59 +88,187 @@ class AgentChatProvider extends ChangeNotifier {
         messages.addAll(list.map((e) => ChatMsg.fromJson(e as Map<String, dynamic>)));
       } catch (_) {}
     }
+    // 恢复上次没取完的任务编号
+    final pendingRaw = prefs.getString(_pendingKey);
+    if (pendingRaw != null) {
+      try {
+        final p = json.decode(pendingRaw) as Map<String, dynamic>;
+        _pendingId = p['id'] as String?;
+        _pendingStartedAt = (p['startedAt'] as num?)?.toInt() ?? 0;
+      } catch (_) {}
+    }
+
+    bool resume = false;
+    bool needPersist = false;
+    if (messages.isNotEmpty) {
+      final last = messages.last;
+      // 最后一条是空AI气泡: 要么接着等结果, 要么标成可重试(兼容旧版留下的永久"...")
+      if (!last.isUser && last.text.isEmpty && last.plan == null) {
+        if (_pendingId != null) {
+          resume = true;
+          _loading = true;
+        } else {
+          messages[messages.length - 1] = ChatMsg(
+            text: _interruptedText,
+            isUser: false,
+            retryQuery: _queryBeforeLast(),
+          );
+          needPersist = true;
+        }
+      } else if (_pendingId != null) {
+        _pendingId = null;
+        _pendingStartedAt = 0;
+        await prefs.remove(_pendingKey);
+      }
+    } else if (_pendingId != null) {
+      _pendingId = null;
+      _pendingStartedAt = 0;
+      await prefs.remove(_pendingKey);
+    }
+
     _loaded = true;
     _notify();
+    if (resume) {
+      unawaited(_pollJob(messages.length - 1, _queryBeforeLast()));
+    } else if (needPersist) {
+      unawaited(_persist());
+    }
   }
 
-  Future<void> send(String text) async {
+  String? _queryBeforeLast() {
+    if (messages.length < 2) return null;
+    final prev = messages[messages.length - 2];
+    return prev.isUser ? prev.text : null;
+  }
+
+  Future<void> send(String text, {bool addUserMsg = true}) async {
     if (text.isEmpty || _loading) return;
-    messages.add(ChatMsg(text: text, isUser: true));
-    messages.add(const ChatMsg(text: '', isUser: false));
+    final epoch = _epoch;
+    if (addUserMsg) messages.add(ChatMsg(text: text, isUser: true));
+    messages.add(const ChatMsg(text: '', isUser: false, pending: true));
     _loading = true;
+    _pendingStartedAt = DateTime.now().millisecondsSinceEpoch;
     _notify();
     await _persist();
 
     try {
-      final aiIndex = messages.length - 1;
-      final buffer = StringBuffer();
-      await for (final chunk in service.chat(text)) {
-        buffer.write(chunk);
-        // 实时显示时把行程数据段藏掉(哨兵没闭合就连同后面一起藏), 只露纯文本
-        messages[aiIndex] = ChatMsg(text: _stripPlan(buffer.toString()), isUser: false);
-        _notify();
-      }
-      // 流结束: 有行程标记就解析成卡片数据; 解析失败显示固定兜底话术(后端已无保底文本)
-      final raw = buffer.toString();
-      Map<String, dynamic>? plan;
-      var finalText = raw;
-      if (raw.contains(_planStart)) {
-        plan = _extractPlan(raw);
-        finalText = plan != null ? _stripPlan(raw) : _planBrokenText;
-      }
-      messages[aiIndex] = ChatMsg(text: finalText, isUser: false, plan: plan);
-      _notify();
+      final id = await service.startChat(text);
+      if (_disposed || epoch != _epoch) return;
+      _pendingId = id;
+      await _persistPending();
+      if (_disposed || epoch != _epoch) return;
+      await _pollJob(messages.length - 1, text);
     } catch (_) {
-      messages.removeLast();
-      // 不糊原始报错(DioException 一长串), 给用户一句人话
-      messages.add(const ChatMsg(text: '连接不上服务器，请检查网络后再试', isUser: false));
-      _notify();
+      if (_disposed || epoch != _epoch) return;
+      await _finishFailure(messages.length - 1, _networkErrorText, text);
     }
+  }
+
+  // 轮询后台任务直到出结果; 网络抖动(退后台被断网)不立刻判失败, 下一轮再试
+  Future<void> _pollJob(int aiIndex, String? query) async {
+    final id = _pendingId;
+    if (id == null) return;
+    final startedAt = _pendingStartedAt > 0
+        ? _pendingStartedAt
+        : DateTime.now().millisecondsSinceEpoch;
+    final deadline = startedAt + _maxWait.inMilliseconds;
+    while (true) {
+      if (_disposed || _pendingId != id) return;
+      var finished = false;
+      try {
+        final result = await service.fetchResult(id);
+        if (_disposed || _pendingId != id) return;
+        if (result.status == ChatJobStatus.done) {
+          await _finishSuccess(aiIndex, result.text ?? '');
+          finished = true;
+        } else if (result.status == ChatJobStatus.error) {
+          await _finishFailure(aiIndex, result.text ?? _serverErrorText, query);
+          finished = true;
+        } else if (result.status == ChatJobStatus.expired) {
+          await _finishFailure(aiIndex, _expiredText, query);
+          finished = true;
+        }
+      } on DioException {
+        // 断网/后台限制联网: 继续等
+      } catch (_) {
+        // 其他临时异常: 继续等
+      }
+      if (finished) return;
+      if (DateTime.now().millisecondsSinceEpoch >= deadline) {
+        await _finishFailure(aiIndex, _timeoutText, query);
+        return;
+      }
+      await Future.delayed(_pollInterval);
+    }
+  }
+
+  Future<void> _finishSuccess(int aiIndex, String raw) async {
+    Map<String, dynamic>? plan;
+    var finalText = raw;
+    if (raw.contains(_planStart)) {
+      plan = _extractPlan(raw);
+      finalText = plan != null ? _stripPlan(raw) : _planBrokenText;
+    }
+    if (aiIndex >= 0 && aiIndex < messages.length) {
+      messages[aiIndex] = ChatMsg(text: finalText, isUser: false, plan: plan);
+    }
+    _pendingId = null;
+    _pendingStartedAt = 0;
     _loading = false;
     _notify();
+    await _persistPending();
     await _persist();
   }
 
-  //清空聊天记录: 清内存+删本地存储
+  Future<void> _finishFailure(int aiIndex, String text, String? query) async {
+    if (aiIndex >= 0 && aiIndex < messages.length) {
+      messages[aiIndex] = ChatMsg(text: text, isUser: false, retryQuery: query);
+    }
+    _pendingId = null;
+    _pendingStartedAt = 0;
+    _loading = false;
+    _notify();
+    await _persistPending();
+    await _persist();
+  }
+
+  // 重试失败的那条: 去掉失败气泡, 用原问题重发(不重复加用户气泡)
+  Future<void> retry(ChatMsg msg) async {
+    final q = msg.retryQuery;
+    if (q == null || _loading) return;
+    messages.remove(msg);
+    await _persist();
+    await send(q, addUserMsg: false);
+  }
+
+  //清空聊天记录: 清内存+删本地存储, 作废正在等待的任务
   Future<void> clear() async {
+    _epoch++;
+    _pendingId = null;
+    _pendingStartedAt = 0;
+    _loading = false;
     messages.clear();
     _notify();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_storageKey);
+    await prefs.remove(_pendingKey);
   }
 
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_storageKey, json.encode(messages.map((m) => m.toJson()).toList()));
+  }
+
+  Future<void> _persistPending() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_pendingId == null) {
+      await prefs.remove(_pendingKey);
+    } else {
+      await prefs.setString(
+        _pendingKey,
+        json.encode({'id': _pendingId, 'startedAt': _pendingStartedAt}),
+      );
+    }
   }
 
   void _notify() {

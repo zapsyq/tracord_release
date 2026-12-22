@@ -3,7 +3,7 @@
 [简体中文](README.md) · [English](README.en)
 
 <br/>
-<img src="frontend\assets\icon\tracord_icon_1024.png" width="180" alt="Tracord Logo"/>
+<img src="frontend/assets/icon/tracord_icon_1024.png" width="180" alt="Tracord Logo"/>
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
@@ -13,14 +13,12 @@
 
 # Tracord 迹录
 
-**Travel Records + Trip Planning + Travel Guide Q&A.**
+**Travel records, trip planning and travel guide Q&A in one mobile app.**
 
-Light up cities you have visited on the map, log expenses with a single sentence.
-Tell the AI assistant "Plan 4 days in Hangzhou from Shanghai with a budget of ¥3000",
-and it generates an **executable** timeline itinerary — which train to take and when,
-where to eat, where to stay, itemized costs, and over-budget warnings.
-
-</div>
+Light up cities you have visited on the map and log expenses with a single sentence.
+Describe a trip to the AI assistant (e.g. "Plan 4 days in Hangzhou from Shanghai with a budget of ¥3000")
+and it generates an **executable** timeline itinerary with transport, meals, accommodation
+and itemized costs.
 
 ---
 
@@ -57,7 +55,7 @@ where to eat, where to stay, itemized costs, and over-budget warnings.
 
 ### 🧭 AI Trip Planning
 - Slot filling with the small LLM + RAG few-shot examples: extracts departure city, destination, days and budget from one sentence.
-- A deterministic DFS planning engine (time-driven state machine + backtracking pruning + dynamic budget splitting) plans against real attraction / train / flight data — no more hallucinated train numbers or wrong totals.
+- A deterministic DFS planning engine (time-driven state machine + backtracking pruning + dynamic budget splitting) plans against real attraction / train / flight data, avoiding hallucinated train numbers and calculation errors.
 - Outputs day-grouped timeline itinerary cards: transport / meals / hotels / attractions + itemized cost + over-budget alert.
 
 ### 💬 Smart Expense Logging
@@ -68,14 +66,15 @@ where to eat, where to stay, itemized costs, and over-budget warnings.
 - Vector-search over a local travel-guide knowledge base; supports `.txt` / `.pdf` / `.csv` ingestion with incremental updates.
 
 ### 🛡️ Stable Dialogue (Harness Architecture)
-- Deterministic Python code validates model outputs: passes valid answers straight through, removes failed sub-agents and re-routes.
-- A stable conversational experience even on a 0.8B parameter model.
+- Deterministic Python code validates and retries model outputs: valid answers are returned directly; on failure, the failed sub-agent is removed and routing restarts.
+- The outer validation layer enables a 0.8B parameter model to handle multi-turn dialogue and tool calls reliably.
+- Asynchronous jobs: replies are generated in a backend background task; after the app is backgrounded or its process is reclaimed, it resumes fetching the result by request ID on reopen, so background network restrictions no longer lose replies.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[Flutter App] -->|HTTP / SSE| B[FastAPI Backend]
+    A[Flutter App] -->|HTTP / JSON| B[FastAPI Backend]
     B --> C{Supervisor Router}
     C -->|Trip| D[travel sub-agent]
     C -->|Operation| E[operation sub-agent]
@@ -179,7 +178,7 @@ alembic upgrade head
 
 ### 3. Start the Two Local Model Services
 
-Two model servers are required — both must be running:
+Two local model services are required, one for dialogue generation and one for embeddings:
 
 ```bash
 # Terminal 1: dialogue model (port 8080) — slot filling, routing, chat
@@ -193,7 +192,7 @@ Mappings live in `backend/app/agent/config/model.yml`.
 
 ### 4. Build the Vector Database
 
-Required once before first use, otherwise guide Q&A and slot filling are empty:
+Build the vector database once before first use; it powers guide Q&A and slot filling:
 
 ```bash
 # ① Ingest slot-filling few-shot examples
@@ -212,6 +211,10 @@ python -c "from app.agent.travel.services.vector_store import VectorStoreService
 ```bash
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
+
+> Agent replies are held in process memory as async jobs (kept for 30 minutes), so the backend must run
+> as a **single process (single worker)**. Results not collected before a restart expire, and the client
+> prompts the user to retry.
 
 ### 6. Start the Frontend
 
@@ -309,8 +312,17 @@ Confirm `backend/chroma_db/` exists and both model services are up.
 <details>
 <summary><b>Model connection errors / 502s?</b></summary>
 
-Confirm both llama.cpp servers (8080 / 8081) are running; on Windows ten/httpx 502s
+Confirm both llama.cpp servers (8080 / 8081) are running; on Windows, httpx direct-connection 502s
 are worked around by the built-in `RequestsTransport` (see `backend/app/agent/model/factory.py`).
+</details>
+
+<details>
+<summary><b>Agent reply failed / "Cannot reach the server" or "reply expired"?</b></summary>
+
+Replies are generated by a backend job and fetched by the client via polling with a request ID:
+- Backgrounding the app or closing it does not interrupt generation; reopening within 30 minutes resumes fetching the result automatically.
+- "Reply expired" means the result expired on the server (over 30 minutes) or the backend restarted; tap "Tap to retry" to regenerate.
+- "Cannot reach the server" means the network is unavailable or the backend service is not running.
 </details>
 
 <details>
