@@ -72,7 +72,7 @@ and itemized costs.
 - Outputs day-grouped timeline itinerary cards: transport / meals / hotels / attractions + itemized cost + over-budget alert.
 
 ### 💬 Smart Expense Logging
-- Natural-language logging: say "Nanning accommodation 200" and it is categorized automatically.
+- Natural-language logging: say "Guangzhou accommodation 200" and it is categorized automatically.
 - Query bill details and spending stats by city.
 
 ### 📚 Travel Guide Q&A
@@ -264,8 +264,8 @@ Say "Plan 4 days in Hangzhou from Shanghai, budget 3000" → a 4-day itinerary c
 with trains, meals, hotels, activities, itemized costs and over-budget alerts.
 
 ### Log an Expense
-Traveling, say "Nanning accommodation 200" → auto-categorized; ask anytime
-"how much did I spend in Nanning" to view bills.
+Traveling, say "Guangzhou accommodation 200" → auto-categorized; ask anytime
+"how much did I spend in Guangzhou" to view bills.
 
 ### Light Up a City
 Long-press a city you visited → Light up → travel archive created automatically;
@@ -289,7 +289,7 @@ All `backend/.env` variables:
 | Variable | Description | Example |
 |----------|-------------|---------|
 | AMAP_KEY | Amap Open key (POI data) | - |
-| ROLLINGGO_KEY | RollingGo key (transport data) | - |
+| ROLLINGGO_KEY | RollingGo key (hotel data) | - |
 | TIANDITU_KEYS | TiandiMap key(s), comma-separated for polling | key1,key2 |
 | TENCENT_KEY | Tencent location key (city geocoding) | - |
 | MAIL_USERNAME | Email sending the CAPTCHA codes | xxx@qq.com |
@@ -361,7 +361,7 @@ TiandiMap key (TIANDITU_KEYS) missing or out of quota; multiple keys in `.env` a
 ## Data Notice
 
 This repository **does not include any business data**. On first run the app fetches attraction,
-restaurant and transport data over the API keys in your `.env` (Amap / 12306 / RollingGo) and
+restaurant, hotel and transport data over the API keys in your `.env` (Amap / 12306 / RollingGo) and
 caches it locally under `backend/app/data/` (excluded from git).
 
 Data comes from third-party services; comply with their terms of service and do not redistribute it.
