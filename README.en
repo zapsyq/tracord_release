@@ -22,6 +22,19 @@ and itemized costs.
 
 ---
 
+## Quick Start for AMap Explorer Program Judges
+
+- **APK download**: [Download the Android APK from Releases](https://github.com/zapsyq/tracord_release/releases/latest) (download the APK from Assets and install it; allow installation from unknown sources if prompted).
+- **Run instructions**: The backend is already deployed on a cloud server. No local environment setup is required — install the app, register or log in, and it is ready to use.
+- **Suggested walkthrough**:
+  1. Trip planning: enter "Plan 4 days in Hangzhou from Shanghai with a budget of 3000" in the AI assistant and review the day-by-day timeline itinerary card with itemized costs.
+  2. Map footprint: long-press a city on the map to light it up and view its trip archive.
+  3. Expense logging: enter "Guangzhou accommodation 200" in the AI assistant; the expense is logged and categorized automatically.
+  4. Travel guide Q&A: ask the AI assistant "What are the best attractions in Beijing?" to see an answer based on the local travel-guide knowledge base.
+- **Account**: Sign up and log in with an email verification code; no dedicated account is required.
+
+---
+
 ## Table of Contents
 
 - [Features](#features)
